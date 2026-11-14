@@ -207,10 +207,11 @@ const SHIP_SHAPES = {
 };
 
 const SKINS = [
-  { id: 'clasica', name: 'CLÁSICA', color: '#fff',    glow: null,      flame: 'rgba(255, 130, 0, 0.85)',   shape: SHIP_SHAPES.clasica },
-  { id: 'neon',    name: 'NEÓN',    color: '#00e5ff', glow: '#00e5ff', flame: 'rgba(0, 229, 255, 0.85)',   shape: SHIP_SHAPES.neon },
-  { id: 'roja',    name: 'ROJA',    color: '#ff4d4d', glow: '#ff2200', flame: 'rgba(255, 90, 0, 0.85)',    shape: SHIP_SHAPES.roja },
-  { id: 'dorada',  name: 'DORADA',  color: '#ffd54a', glow: '#ffb300', flame: 'rgba(255, 200, 60, 0.85)',  shape: SHIP_SHAPES.dorada },
+  { id: 'clasica', name: 'CLÁSICA', color: '#fff',    glow: null,      flame: 'rgba(255, 130, 0, 0.85)',   shape: SHIP_SHAPES.clasica, scale: 1, pointsMultiplier: 1 },
+  { id: 'neon',    name: 'NEÓN',    color: '#00e5ff', glow: '#00e5ff', flame: 'rgba(0, 229, 255, 0.85)',   shape: SHIP_SHAPES.neon,    scale: 1, pointsMultiplier: 1 },
+  { id: 'roja',    name: 'ROJA',    color: '#ff4d4d', glow: '#ff2200', flame: 'rgba(255, 90, 0, 0.85)',    shape: SHIP_SHAPES.roja,    scale: 1, pointsMultiplier: 1 },
+  { id: 'dorada',  name: 'DORADA',  color: '#ffd54a', glow: '#ffb300', flame: 'rgba(255, 200, 60, 0.85)',  shape: SHIP_SHAPES.dorada,  scale: 1, pointsMultiplier: 1 },
+  { id: 'morada',  name: 'MORADA',  color: '#b347ff', glow: '#8800ff', flame: 'rgba(179, 71, 255, 0.85)',  shape: SHIP_SHAPES.clasica, scale: 2, pointsMultiplier: 2 },
 ];
 
 const SKIN_KEY = 'asteroids.skin';
@@ -237,15 +238,16 @@ function traceShipShape(c, shape) {
   c.closePath();
 }
 
-function drawShipShape(c, skin, scale = 1) {
+function drawShipShape(c, skin, scale = null) {
   c.save();
-  c.scale(scale, scale);
+  const finalScale = scale !== null ? scale : (skin.scale || 1);
+  c.scale(finalScale, finalScale);
   c.strokeStyle = skin.color;
-  c.lineWidth   = 1.5 / scale;
+  c.lineWidth   = 1.5 / finalScale;
   c.lineJoin    = 'round';
   if (skin.glow) {
     c.shadowColor = skin.glow;
-    c.shadowBlur  = 10 / scale;
+    c.shadowBlur  = 10 / finalScale;
   }
   traceShipShape(c, skin.shape);
   c.stroke();
@@ -328,7 +330,8 @@ class Ship {
     this.angle  = -Math.PI / 2;
     this.vx     = 0;
     this.vy     = 0;
-    this.radius = 12;
+    const skin = currentSkin();
+    this.radius = 12 * (skin.scale || 1);
     this.thrusting     = false;
     this.invincible    = 3;
     this.shootCooldown = 0;
@@ -368,7 +371,8 @@ class Ship {
   tryShoot() {
     if (this.shootCooldown > 0 || this.dead) return [];
     this.shootCooldown = 0.2;
-    const NOSE = 21;
+    const skin = currentSkin();
+    const NOSE = 21 * (skin.scale || 1);
     const ox = this.x + Math.cos(this.angle) * NOSE;
     const oy = this.y + Math.sin(this.angle) * NOSE;
     if (this.tripleShot > 0) {
@@ -384,7 +388,8 @@ class Ship {
     if (this.invincible > 0 && Math.floor(this.invincible * 8) % 2 === 0) return;
 
     const skin  = currentSkin();
-    const tailX = Math.min(...skin.shape.map(p => p[0]));
+    const shipScale = skin.scale || 1;
+    const tailX = Math.min(...skin.shape.map(p => p[0])) * shipScale;
 
     ctx.save();
     ctx.translate(this.x, this.y);
@@ -395,9 +400,9 @@ class Ship {
     // Llama del propulsor
     if (this.thrusting && Math.random() > 0.35) {
       ctx.beginPath();
-      ctx.moveTo(tailX, -4);
-      ctx.lineTo(tailX - rand(6, 14), 0);
-      ctx.lineTo(tailX,  4);
+      ctx.moveTo(tailX, -4 * shipScale);
+      ctx.lineTo(tailX - rand(6, 14) * shipScale, 0);
+      ctx.lineTo(tailX,  4 * shipScale);
       ctx.strokeStyle = skin.flame;
       ctx.stroke();
     }
@@ -413,7 +418,7 @@ class Ship {
       ctx.fillStyle   = 'rgba(77, 255, 136, 0.08)';
       ctx.lineWidth   = 2;
       ctx.beginPath();
-      ctx.arc(0, 0, 22 * pulse, 0, Math.PI * 2);
+      ctx.arc(0, 0, 22 * pulse * shipScale, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.restore();
@@ -690,7 +695,9 @@ function update(dt) {
       if (!a.dead && !b.dead && dist(b, a) < a.radius) {
         b.dead = true;
         a.dead = true;
-        score += a.isShootingStar ? 150 : POINTS[a.size];
+        const basePoints = a.isShootingStar ? 150 : POINTS[a.size];
+        const multiplier = currentSkin().pointsMultiplier || 1;
+        score += basePoints * multiplier;
         explode(a.x, a.y, a.size * 5);
         if (Math.random() < 0.15)
           powerups.push(new PowerUp(a.x, a.y, randomPowerUpType()));
@@ -707,7 +714,8 @@ function update(dt) {
       if (!e.dead && !b.dead && dist(b, e) < e.radius) {
         b.dead = true;
         e.dead = true;
-        score += 200;
+        const multiplier = currentSkin().pointsMultiplier || 1;
+        score += 200 * multiplier;
         explode(e.x, e.y, 8);
         if (Math.random() < 0.35)
           powerups.push(new PowerUp(e.x, e.y, randomPowerUpType()));
